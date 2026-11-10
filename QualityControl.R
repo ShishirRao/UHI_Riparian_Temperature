@@ -260,7 +260,294 @@ View(temp_QC)
 #write.csv(temp_QC,"E:/Shishir/postdoc/Data/Results/temp_QC_v8.csv")
 
 
+# check how many stations qualify
+
+# Selection criterion:
+# 1. Daily	At least 90% of expected temperature observations must be available for that day,
+# accounting for the logger's sampling interval.
+# 2. Monthly	At least 90% of calendar days in the month must meet the daily completeness criterion.
+# 3. Seasonal	All three months in a meteorological season must individually have ≥90% valid days, and the season overall
+#  must have ≥90% valid days.
+# 4. Annual	All 12 calendar months must individually have ≥90% valid days,
+# and the year overall must have ≥90% valid days*/
+
+
+# Calculate daily indices
+daily_temp <- temp_indices_data %>%
+  left_join(sampling_info, by = "stationID") %>%
+  group_by(stationID, date) %>%
+  summarise(
+    year = first(year),
+    month = first(month),
+    sampling_interval_min = first(sampling_interval_min),
+
+    n_obs = sum(!is.na(tempC)),
+
+    mean_temp = mean(tempC, na.rm = TRUE),
+    max_temp = max(tempC, na.rm = TRUE),
+    min_temp = min(tempC, na.rm = TRUE),
+    sd_temp = sd(tempC, na.rm = TRUE),
+
+    .groups = "drop"
+  ) %>%
+  mutate(
+    diel_range = max_temp - min_temp,
+
+    # Number of hours in each day
+    hours_day = case_when(
+      date %in% spring_dates ~ 23,
+      # this doesn't matter now because I removed the duplicate records
+      #date %in% fall_dates ~ 25,
+      TRUE ~ 24
+    ),
+
+    expected_obs = hours_day * 60 / sampling_interval_min,
+
+    completeness_pct = round(
+      100 * n_obs / expected_obs, 2
+    ),
+
+    valid_day = completeness_pct >= 90
+  ) %>%
+  mutate(
+    across(
+      c(mean_temp, max_temp, min_temp,
+        sd_temp, diel_range),
+      ~ if_else(valid_day, .x, NA_real_)
+    )
+  )
+
+View(daily_temp)
+
+# Identify years covered by each station
+station_years <- daily_temp %>%
+  group_by(stationID) %>%
+  summarise(
+    first_year = min(year),
+    last_year = max(year),
+    .groups = "drop"
+  )
+
+# Create a complete calendar, including missing days
+daily_calendar <- station_years %>%
+  rowwise() %>%
+  mutate(
+    date = list(seq(
+      as.Date(paste0(first_year, "-01-01")),
+      as.Date(paste0(last_year, "-12-31")),
+      by = "day"
+    ))
+  ) %>%
+  ungroup() %>%
+  unnest(date) %>%
+  dplyr::select(stationID, date) %>%
+  left_join(
+    daily_temp %>%
+      dplyr::select(stationID, date, valid_day),
+    by = c("stationID", "date")
+  ) %>%
+  mutate(
+    valid_day = coalesce(valid_day, FALSE),
+    year = year(date),
+    month = month(date),
+
+    season = case_when(
+      month %in% c(12, 1, 2) ~ "Winter",
+      month %in% 3:5 ~ "Spring",
+      month %in% 6:8 ~ "Summer",
+      month %in% 9:11 ~ "Fall"
+    ),
+
+    season_year = if_else(
+      month == 12, year + 1L, year
+    )
+  )
+
+#calculating monthly coverage using daily coverage
+
+monthly_coverage <- daily_calendar %>%
+  group_by(
+    stationID, year, month,
+    season_year, season
+  ) %>%
+  summarise(
+    n_expected_days = n(),
+    n_valid_days = sum(valid_day),
+
+    monthly_completeness_pct =
+      100 * n_valid_days / n_expected_days,
+
+    valid_month = monthly_completeness_pct >= 90,
+
+    .groups = "drop"
+  )
+
+View(monthly_coverage)
+
+#calculate seasonal coverage using monthly coverage
+seasonal_coverage <- monthly_coverage %>%
+  group_by(stationID, season_year, season) %>%
+  summarise(
+    n_expected_days = sum(n_expected_days),
+    n_valid_days = sum(n_valid_days),
+
+    seasonal_completeness_pct =
+      100 * n_valid_days / n_expected_days,
+
+    n_valid_months = sum(valid_month),
+    n_months = n(),
+
+    valid_season =
+      n_months == 3 &
+      seasonal_completeness_pct >= 90 &
+      n_valid_months == 3,
+
+    .groups = "drop"
+  ) %>%
+  arrange(stationID, season_year, season)
+
+View(seasonal_coverage)
+
+seasonal_coverage %>%
+  group_by(season) %>%
+  summarise(
+    n_valid_station_seasons = sum(valid_season),
+    n_unique_stations = n_distinct(
+      stationID[valid_season]
+    ),
+    .groups = "drop"
+  )
+
+
+# annual completeness checks
+
+annual_coverage <- monthly_coverage %>%
+  group_by(stationID, year) %>%
+  summarise(
+    n_expected_days = sum(n_expected_days),
+    n_valid_days = sum(n_valid_days),
+
+    annual_completeness_pct =
+      100 * n_valid_days / n_expected_days,
+
+    n_valid_months = sum(valid_month),
+    n_months = n(),
+
+    valid_year =
+      n_months == 12 &
+      annual_completeness_pct >= 90 &
+      n_valid_months == 12,
+
+    .groups = "drop"
+  )
+
+View(annual_coverage)
+
+annual_coverage %>%
+  summarise(
+    n_valid_station_years = sum(valid_year),
+    n_unique_stations = n_distinct(
+      stationID[valid_year]
+    )
+  )
 
 
 
 
+
+site_selection <- seasonal_coverage %>%
+  group_by(stationID) %>%
+  summarise(
+    n_valid_winter = sum(valid_season & season == "Winter"),
+    n_valid_spring = sum(valid_season & season == "Spring"),
+    n_valid_summer = sum(valid_season & season == "Summer"),
+    n_valid_fall = sum(valid_season & season == "Fall"),
+    n_valid_seasons = sum(valid_season),
+    .groups = "drop"
+  ) %>%
+  left_join(
+    annual_coverage %>%
+      group_by(stationID) %>%
+      summarise(
+        n_valid_years = sum(valid_year),
+        .groups = "drop"
+      ),
+    by = "stationID"
+  ) %>%
+  arrange(desc(n_valid_seasons))
+
+View(site_selection)
+
+
+#write.csv(site_selection,"E:/Shishir/postdoc/Data/Results/site_selection_v1.csv")
+
+
+
+# 1. Summary of seasonal site availability
+season_summary <- site_selection %>%
+  summarise(
+    Winter = sum(n_valid_winter > 0, na.rm = TRUE),
+    Spring = sum(n_valid_spring > 0, na.rm = TRUE),
+    Summer = sum(n_valid_summer > 0, na.rm = TRUE),
+    Fall = sum(n_valid_fall > 0, na.rm = TRUE)
+  ) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "season",
+    values_to = "n_unique_stations"
+  )
+
+View(season_summary)
+
+
+# 2. Overall site selection summary
+overall_summary <- site_selection %>%
+  summarise(
+    total_stations = n_distinct(stationID),
+
+    stations_valid_season =
+      n_distinct(stationID[n_valid_seasons > 0]),
+
+    stations_valid_year =
+      n_distinct(stationID[n_valid_years > 0]),
+
+    total_station_season_years =
+      sum(n_valid_seasons, na.rm = TRUE),
+
+    total_station_years =
+      sum(n_valid_years, na.rm = TRUE),
+
+    stations_summer_winter =
+      sum(n_valid_summer > 0 & n_valid_winter > 0),
+
+    stations_all_seasons =
+      sum(
+        n_valid_winter > 0 &
+          n_valid_spring > 0 &
+          n_valid_summer > 0 &
+          n_valid_fall > 0
+      )
+  )
+
+View(overall_summary)
+
+
+# 3. Number of valid station-season-year records
+season_year_summary <- site_selection %>%
+  summarise(
+    Winter = sum(n_valid_winter, na.rm = TRUE),
+    Spring = sum(n_valid_spring, na.rm = TRUE),
+    Summer = sum(n_valid_summer, na.rm = TRUE),
+    Fall = sum(n_valid_fall, na.rm = TRUE)
+  ) %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "season",
+    values_to = "n_valid_station_season_years"
+  )
+
+# Combine seasonal summaries
+season_summary <- season_summary %>%
+  left_join(season_year_summary, by = "season")
+
+View(season_summary)
