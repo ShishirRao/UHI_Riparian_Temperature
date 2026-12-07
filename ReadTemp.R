@@ -52,12 +52,12 @@ ggplot() +
   coord_fixed() +
   theme_minimal() +
   #ggspatial::layer_spatial(Tex_wshed_HUC8, fill = NA, color = "grey")+
-  ggspatial::layer_spatial(SA_wshed, fill = NA, color = "red")+
+  ggspatial::layer_spatial(SA_wshed, fill = NA, color = "brown")+
   #ggspatial::layer_spatial(Tex_wshed_HUC4, fill = NA, color = "orange")+
   #geom_sf_label(data = st_as_sf(Tex_wshed_HUC4),aes(label = name),fun.geometry = st_centroid,
   #stat = "sf_coordinates")+
   ggspatial::layer_spatial(site_loc, color = "black")+
-  ggspatial::layer_spatial(SA_loggers, color = "green")+
+  ggspatial::layer_spatial(SA_loggers, color = "red")+
   ggspatial::layer_spatial(SA_stream, color = "blue" )
 
 # now get the filenames of the loggers within the watershed of interest
@@ -245,3 +245,178 @@ SA_loggers_GEE <- SA_loggers %>%
 
 
 
+
+
+#plotting SA streams, logger locations and wshed
+
+library(ggplot2)
+library(ggspatial)
+library(sf)
+
+ggplot() +
+  # Watershed boundaries
+  layer_spatial(
+    SA_wshed,
+    fill = NA,
+    color = "grey50",
+    linewidth = 0.6
+  ) +
+
+  # Stream network
+  layer_spatial(
+    SA_stream,
+    color = "steelblue3",
+    linewidth = 0.3
+  ) +
+
+  # Other site locations
+  layer_spatial(
+    site_loc,
+    color = "grey30",
+    size = 1.5,
+    alpha = 0.7
+  ) +
+
+  # Temperature logger locations
+  layer_spatial(
+    SA_loggers,
+    color = "firebrick2",
+    size = 2.2,
+    alpha = 0.9
+  ) +
+
+  # Scale bar
+  annotation_scale(
+    location = "bl",
+    width_hint = 0.25,
+    pad_x = unit(0.4, "cm"),
+    pad_y = unit(0.4, "cm"),
+    text_cex = 0.8
+  ) +
+
+  # North arrow
+  annotation_north_arrow(
+    location = "tr",
+    which_north = "true",
+    pad_x = unit(0.4, "cm"),
+    pad_y = unit(0.4, "cm"),
+    style = north_arrow_fancy_orienteering
+  ) +
+
+  # Titles
+  labs(
+    title = "Stream Temperature Monitoring Network",
+    subtitle = "San Antonio and Guadalupe River Watersheds, Texas",
+    caption = "Temperature monitoring stations and stream network"
+  ) +
+
+  # Fixed aspect ratio
+  coord_sf(datum = NA) +
+
+  # Clean map theme
+  theme_minimal(base_size = 13) +
+  theme(
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    axis.title = element_blank(),
+    axis.text = element_blank(),
+    axis.ticks = element_blank(),
+    plot.title = element_text(
+      size = 18,
+      face = "bold",
+      color = "grey15"
+    ),
+    plot.subtitle = element_text(
+      size = 12,
+      color = "grey40"
+    ),
+    plot.caption = element_text(
+      size = 9,
+      color = "grey50"
+    ),
+    plot.background = element_rect(
+      fill = "white",
+      color = NA
+    ),
+    panel.background = element_rect(
+      fill = "white",
+      color = NA
+    ),
+    plot.margin = margin(15, 20, 15, 20)
+  )
+
+ggplot() +
+  geom_sf(
+    data = SA_wshed,
+    fill = NA,
+    color = "grey50",
+    linewidth = 0.6
+  ) +
+
+  geom_sf(
+    data = SA_stream,
+    aes(color = "Streams"),
+    linewidth = 0.3
+  ) +
+
+  geom_sf(
+    data = site_loc,
+    aes(color = "Other sites"),
+    size = 1.5,
+    alpha = 0.7
+  ) +
+
+  geom_sf(
+    data = SA_loggers,
+    aes(color = "Temperature loggers"),
+    size = 2.2
+  ) +
+
+  scale_color_manual(
+    name = NULL,
+    values = c(
+      "Streams" = "steelblue3",
+      "Other sites" = "grey30",
+      "Temperature loggers" = "firebrick2"
+    ),
+    breaks = c(
+      "Temperature loggers",
+      "Other sites",
+      "Streams"
+    )
+  ) +
+
+  annotation_scale(
+    location = "bl",
+    width_hint = 0.25
+  ) +
+
+  annotation_north_arrow(
+    location = "tr",
+    which_north = "true",
+    style = north_arrow_fancy_orienteering
+  ) +
+
+  coord_sf(datum = NA) +
+
+  labs(
+    title = "Stream Temperature Monitoring Network",
+    subtitle = "South-Central Texas"
+  ) +
+
+  theme_void(base_size = 13) +
+
+  theme(
+    plot.title = element_text(
+      size = 18,
+      face = "bold"
+    ),
+    plot.subtitle = element_text(
+      size = 12,
+      color = "grey40"
+    ),
+    legend.position = "bottom",
+    legend.direction = "horizontal",
+    legend.text = element_text(size = 11),
+    plot.margin = margin(15, 20, 15, 20)
+  )
