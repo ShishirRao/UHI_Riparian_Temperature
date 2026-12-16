@@ -82,3 +82,96 @@ temp_data %>%
   summarise(
     start_date = if (all(is.na(date_time))) as.POSIXct(NA)
     else min(date_time, na.rm = TRUE))
+
+
+
+# Select one segment with a usable width
+test_stream <- SA_stream_width %>%
+  filter(!is.na(RF_Width_m), RF_Width_m > 0) %>%
+  slice(1)
+
+names(test_stream)
+
+# Estimated half-channel width
+half_width <- test_stream$RF_Width_m / 2
+
+# Outer buffer: half-channel width + 15 m
+outer_buffer <- st_buffer(
+  test_stream,
+  dist = half_width + 15
+)
+
+# Estimated stream channel polygon
+channel_polygon <- st_buffer(
+  test_stream,
+  dist = half_width
+)
+
+# Remove estimated channel from outer buffer
+riparian_15m <- st_difference(
+  outer_buffer,
+  st_geometry(channel_polygon)
+)
+
+# Visualize
+ggplot() +
+  geom_sf(
+    data = outer_buffer,
+    fill = "lightgreen",
+    color = NA
+  ) +
+  geom_sf(
+    data = channel_polygon,
+    fill = "lightblue",
+    color = NA
+  ) +
+  geom_sf(
+    data = riparian_15m,
+    fill = "forestgreen",
+    alpha = 0.6,
+    color = NA
+  ) +
+  geom_sf(
+    data = test_stream,
+    color = "blue",
+    linewidth = 0.7
+  ) +
+  coord_sf(datum = NA) +
+  theme_void() +
+  labs(
+    title = "Estimated 15 m Riparian Buffer",
+    subtitle = "Using STREAM-geo predicted channel width"
+  )
+
+if(FALSE){
+  st_write(
+    st_transform(test_stream, 4326),
+    "E:/Shishir/postdoc/Data/Results/Shapefiles/test_stream.shp",
+    delete_dsn = TRUE
+  )
+
+  st_write(
+    st_transform(channel_polygon, 4326),
+    "E:/Shishir/postdoc/Data/Results/Shapefiles/test_channel.shp",
+    delete_dsn = TRUE
+  )
+
+  st_write(
+    st_transform(riparian_15m, 4326),
+    "E:/Shishir/postdoc/Data/Results/Shapefiles/test_riparian_15m.shp",
+    delete_dsn = TRUE
+  )
+
+  # Export as shapefile
+  st_write(
+    st_transform(SA_stream, 4326),
+    "E:/Shishir/postdoc/Data/Results/Shapefiles/SA_stream_GEE.shp",
+    delete_dsn = TRUE
+  )
+
+  st_write(
+    st_transform(SA_wshed, 4326),
+    "E:/Shishir/postdoc/Data/Results/Shapefiles/SA_wshed_GEE.shp",
+    delete_dsn = TRUE
+  )
+}
