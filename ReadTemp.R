@@ -11,6 +11,8 @@ library(lubridate)
 library(dataRetrieval)
 library(httr2)
 library(readr)
+library(nhdplusTools)
+
 
 # Set path
 setwd("E:/Shishir/postdoc/Data")
@@ -420,3 +422,70 @@ ggplot() +
     legend.text = element_text(size = 11),
     plot.margin = margin(15, 20, 15, 20)
   )
+
+
+
+# Reading other stream layers to check if they have better resolution: nhdplus and 3hdp
+#https://prd-tnm.s3.amazonaws.com/index.html?prefix=StagedProducts/Hydrography/NHDPlusHR/VPU/Current/GDB/
+
+# Path to your downloaded and extracted geodatabase
+gdb_path <- "E:/Shishir/postdoc/Data/stream/NHDPlusHR_HUC41210/NHDPLUS_H_1210_HU4_GDB/NHDPLUS_H_1210_HU4_GDB.gdb"
+
+# Inspect available layers
+st_layers(gdb_path)
+
+# Read stream flowlines
+nhd_hr <- st_read(
+  gdb_path,
+  layer = "NHDFlowline"
+)
+
+# Project to UTM Zone 14N
+nhd_hr <- st_transform(nhd_hr, 26914)
+
+# Export to WGS84
+
+st_write(
+  st_transform(nhd_hr, 4326),
+  "E:/Shishir/postdoc/Data/Stream/NHDPlusHR_HUC41210/NHDPLUS_H_1210_HU4_GDB/NHDPlusHR_HUC41210.shp",
+  delete_dsn = TRUE
+)
+
+
+
+
+if (FALSE){
+# commenting this out because 3dhp is the same as nhdplus hr
+#https://www.usgs.gov/3d-hydrography-program/access-3dhp-data-products
+
+# Get HUC4 1210 boundary
+huc4_1210 <- get_huc(
+  id = "1210",
+  type = "huc04"
+)
+
+# Transform to UTM Zone 14N
+huc4_1210 <- st_transform(huc4_1210, 26914)
+
+# Inspect
+plot(st_geometry(huc4_1210))
+
+dhp_streams <- get_3dhp(
+  AOI = huc4_1210,
+  type = "flowline"
+)
+
+st_write(
+  dhp_streams,
+  "E:/Shishir/postdoc/Data/Stream/3dhp_all_CONUS_20260112_GDB/3DHP_HUC4_1210.shp",
+  delete_dsn = TRUE
+)
+
+names(dhp_streams)
+grep("workunit", names(dhp_streams),
+     value = TRUE, ignore.case = TRUE)
+dhp_streams %>%
+  st_drop_geometry() %>%
+  count(workunitid, sort = TRUE)
+
+}

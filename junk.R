@@ -92,6 +92,52 @@ test_stream <- SA_stream_width %>%
 
 names(test_stream)
 
+
+
+# Create buffer polygons around stream segments
+
+stream_buffer_15m <- SA_stream_utm |>
+  st_buffer(dist = 15)
+
+stream_buffer_30m <- SA_stream_utm |>
+  st_buffer(dist = 30)
+
+stream_buffer_100m <- SA_stream_utm |>
+  st_buffer(dist = 100)
+
+#plot buffers
+
+ggplot() +
+  geom_sf(
+    data = stream_buffer_100m,
+    fill = "lightgreen",
+    color = NA,
+    alpha = 0.35
+  ) +
+  geom_sf(
+    data = stream_buffer_30m,
+    fill = "forestgreen",
+    color = NA,
+    alpha = 0.45
+  ) +
+  geom_sf(
+    data = SA_stream_utm,
+    color = "steelblue",
+    linewidth = 0.25
+  ) +
+  geom_sf(
+    data = SA_loggers_utm,
+    color = "red",
+    size = 1.5
+  ) +
+  coord_sf(datum = NA) +
+  theme_bw() +
+  labs(
+    title = "Preliminary Riparian Buffers",
+    subtitle = "30 m and 100 m buffers around stream centerlines"
+  )
+
+
 # Estimated half-channel width
 half_width <- test_stream$RF_Width_m / 2
 
@@ -175,3 +221,121 @@ if(FALSE){
     delete_dsn = TRUE
   )
 }
+
+ggplot() +
+  geom_sf(
+    data = buffer_comparison,
+    aes(fill = method),
+    color = NA,
+    alpha = 0.65
+  ) +
+  geom_sf(
+    data = logger_streams_valid,
+    color = "blue",
+    linewidth = 0.4
+  ) +
+  geom_sf(
+    data = loggers,
+    color = "red",
+    size = 1.5
+  ) +
+  facet_wrap(~method) +
+  scale_fill_manual(
+    values = c(
+      "Centerline-based (w/2 m)" = "lightblue",
+      "Estimated bank-based (15 m)" = "forestgreen"
+    )
+  ) +
+  coord_sf(datum = NA) +
+  theme_void(base_size = 12) +
+  theme(
+    legend.position = "none",
+    strip.text = element_text(size = 12, face = "bold")
+  ) +
+  labs(
+    title = "Comparison of Riparian Buffer Methods",
+    subtitle = "NHDPlus reaches associated with temperature monitoring stations"
+  )
+
+# Extract relevant buffers
+test_centerline <- centerline_buffer %>%
+  filter(segment_id == selected_segment_id)
+
+test_bank <- bank_buffer %>%
+  filter(segment_id == selected_segment_id)
+
+test_logger <- loggers %>%
+  filter(stationID == selected_station)
+
+ggplot() +
+  geom_sf(
+    data = test_centerline,
+    fill = "lightblue",
+    alpha = 0.5,
+    color = "blue"
+  ) +
+  geom_sf(
+    data = test_bank,
+    fill = "forestgreen",
+    alpha = 0.5,
+    color = "darkgreen"
+  ) +
+  geom_sf(
+    data = test_logger,
+    color = "red",
+    size = 3
+  ) +
+  coord_sf(datum = NA) +
+  theme_minimal() +
+  labs(
+    title = paste("Riparian Buffer Comparison:", selected_station)
+  )
+
+
+
+# A. CENTERLINE-BASED BUFFER
+# Half of predicted channel width
+half_width <- logger_streams_valid$RF_Width_m / 2
+
+centerline_buffer <- st_buffer(
+  logger_streams_valid,
+  dist = half_width
+)
+
+# B. ESTIMATED BANK-BASED BUFFER
+# Inner polygon: estimated stream channel
+
+# Outer polygon: channel half-width + 15 m
+outer_buffer <- st_buffer(
+  st_geometry(logger_streams_valid),
+  dist = half_width + 15
+)
+
+# Subtract each channel polygon from its corresponding outer buffer
+bank_buffer_geometry <- st_sfc(
+  lapply(seq_along(outer_buffer), function(i) {
+
+    st_difference(
+      outer_buffer[i],
+      centerline_buffer[i]
+    )[[1]]
+
+  }),
+  crs = st_crs(outer_buffer)
+)
+
+# Create sf object
+bank_buffer <- logger_streams_valid
+# Assign the corrected geometries
+st_geometry(bank_buffer) <- bank_buffer_geometry
+
+
+# Label the two approaches
+centerline_buffer$method <- "Centerline-based (w/2 m)"
+bank_buffer$method <- "Estimated bank-based (15 m)"
+
+# Combine for faceted plotting
+buffer_comparison <- bind_rows(
+  centerline_buffer,
+  bank_buffer
+)
