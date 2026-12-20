@@ -24,7 +24,7 @@ stream_widths <- stream_geo %>%
     MLP_Width_m
   )
 
-# Join to your existing stream network
+# Join to existing stream network
 SA_stream_width <- SA_stream %>%
   mutate(COMID = as.character(COMID)) %>%
   left_join(stream_widths, by = "COMID")
@@ -148,7 +148,7 @@ logger_streams_valid %>%
 # Reading other stream layers to check if they have better resolution: nhdplus and 3hdp
 #https://prd-tnm.s3.amazonaws.com/index.html?prefix=StagedProducts/Hydrography/NHDPlusHR/VPU/Current/GDB/
 
-# Path to your downloaded and extracted geodatabase
+# Path to downloaded and extracted geodatabase
 gdb_path <- "E:/Shishir/postdoc/Data/stream/NHDPlusHR_HUC41210/NHDPLUS_H_1210_HU4_GDB/NHDPLUS_H_1210_HU4_GDB.gdb"
 
 # Inspect available layers
