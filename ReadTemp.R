@@ -444,12 +444,13 @@ nhd_hr <- st_read(
 nhd_hr <- st_transform(nhd_hr, 26914)
 
 # Export to WGS84
-
+if(FALSE){
 st_write(
   st_transform(nhd_hr, 4326),
   "E:/Shishir/postdoc/Data/Stream/NHDPlusHR_HUC41210/NHDPLUS_H_1210_HU4_GDB/NHDPlusHR_HUC41210.shp",
   delete_dsn = TRUE
 )
+}
 
 
 

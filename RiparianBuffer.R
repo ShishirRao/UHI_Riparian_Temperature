@@ -68,6 +68,14 @@ nearest_segment <- st_nearest_feature(loggers, streams)
 # Assign segment IDs
 loggers$segment_id <- streams$segment_id[nearest_segment]
 
+names(streams)
+
+# Assign width of the stream to each logger location
+loggers$XGB_Width_m <- streams$XGB_Width_m[nearest_segment]
+loggers$RF_Width_m <- streams$RF_Width_m[nearest_segment]
+loggers$MLP_Width_m <- streams$MLP_Width_m[nearest_segment]
+loggers$NHDPus_V2_COMID <- streams$COMID[nearest_segment]
+
 # Distance from logger to assigned stream segment
 loggers$distance_to_stream_m <- as.numeric(
   st_distance(
@@ -141,6 +149,62 @@ logger_streams_valid %>%
     RF_Width_m,
     MLP_Width_m
   )
+
+
+# now each logger location has the COMID from NHDplus v2 and the width of the segment from stream geo
+# now find out and extract nhd_hr segments closest to logger locations
+
+nhd_hr <- st_transform(nhd_hr, 26914)
+
+# Drop Z and M dimensions, retaining only XY
+nhd_hr <- st_zm(nhd_hr, drop = TRUE, what = "ZM")
+
+# Unique identifier for each stream feature
+nhd_hr$segment_id <- seq_len(nrow(nhd_hr))
+
+# Find nearest HR stream segment to each logger
+nearest_hr <- st_nearest_feature(loggers, nhd_hr)
+
+# Assign segment IDs
+loggers$segment_id_nhd_hr <- nhd_hr$segment_id[nearest_hr]
+
+# Extract unique segments containing/nearest to loggers
+logger_streams_nhd_hr <- nhd_hr %>%
+  filter(segment_id %in% loggers$segment_id_nhd_hr)
+
+# Check
+cat("Total logger stations:", nrow(loggers), "\n")
+cat("Unique HR stream segments:", nrow(logger_streams_nhd_hr), "\n")
+
+logger_width_matches <- loggers %>%
+  st_drop_geometry() %>%
+  dplyr::select(
+    stationID,
+    segment_id,          # Nearest V2 segment
+    segment_id_nhd_hr,   # Nearest HR segment
+    XGB_Width_m,
+    RF_Width_m,
+    MLP_Width_m
+  )
+
+View(logger_width_matches)
+
+
+logger_width_matches %>%
+  group_by(segment_id_nhd_hr) %>%
+  summarise(
+    n_loggers = n(),
+    n_distinct_widths = n_distinct(RF_Width_m, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  filter(n_distinct_widths > 1)
+
+# Selected NHDPlus HR reaches
+st_write(
+  logger_streams_nhd_hr,
+  file.path(out_dir, "selected_HR.shp"),
+  delete_dsn = TRUE
+)
 
 
 
@@ -260,4 +324,12 @@ st_write(
   "E:/Shishir/postdoc/Data/Results/Shapefiles/logger_streams_valid.shp",
   delete_dsn = TRUE
 )
+
+st_write(
+  st_transform(logger_streams_nhd_hr, 4326),
+  "E:/Shishir/postdoc/Data/Results/Shapefiles/logger_streams_nhd_hr.shp",
+  delete_dsn = TRUE
+)
+
+
 }
